@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>С днемм спавна любимость! | 3D ASCII Bouquet</title>
+  <!-- Подключаем Tailwind CSS и моноширинный шрифт JetBrains Mono -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-deep: #06060a;
+      --accent-glow: rgba(255, 92, 138, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: #f4f0f6;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Тонкий эффект ЭЛТ-монитора (сканлайны + мягкая виньетка) */
+    .crt-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(16, 12, 24, 0) 45%, rgba(3, 3, 7, 0.72) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.018) 0px,
+          rgba(255, 255, 255, 0.018) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+    }
+
+    /* Мягкое фоновое свечение позади букета */
+    .ambient-halo {
+      pointer-events: none;
+      position: fixed;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      width: min(82vw, 640px);
+      height: min(82vw, 640px);
+      border-radius: 9999px;
+      background: radial-gradient(circle, var(--accent-glow) 0%, rgba(120, 40, 90, 0.08) 45%, transparent 72%);
+      filter: blur(36px);
+      opacity: 0.55;
+      transition: background 0.8s ease, opacity 1s ease;
+      z-index: 1;
+    }
+
+    #asciiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 5;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #asciiCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Мигающий терминальный курсор */
+    .cursor-blink {
+      display: inline-block;
+      width: 0.55em;
+      height: 1.05em;
+      vertical-align: text-bottom;
+      background-color: currentColor;
+      animation: blink 1s steps(2, start) infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Стеклянная терминальная карточка с поздравлением */
+    .terminal-card {
+      background: rgba(11, 11, 18, 0.74);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 180, 205, 0.16);
+      box-shadow:
+        0 16px 48px rgba(0, 0, 0, 0.65),
+        0 0 28px rgba(255, 92, 138, 0.08);
+    }
+
+    .glow-text {
+      text-shadow: 0 0 14px rgba(255, 115, 160, 0.45);
+    }
+
+    .btn-icon {
+      background: rgba(14, 14, 24, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: all 0.22s ease;
+    }
+
+    .btn-icon:hover {
+      border-color: rgba(255, 130, 175, 0.5);
+      background: rgba(28, 20, 36, 0.88);
+      transform: translateY(-1px);
+      box-shadow: 0 0 16px rgba(255, 105, 155, 0.25);
+    }
+
+    .btn-launch {
+      background: linear-gradient(135deg, rgba(255, 82, 134, 0.22), rgba(186, 85, 211, 0.22));
+      border: 1px solid rgba(255, 125, 168, 0.55);
+      box-shadow: 0 0 24px rgba(255, 82, 134, 0.25), inset 0 0 14px rgba(255, 130, 175, 0.12);
+      transition: all 0.25s ease;
+    }
+
+    .btn-launch:hover {
+      background: linear-gradient(135deg, rgba(255, 82, 134, 0.36), rgba(186, 85, 211, 0.34));
+      border-color: rgba(255, 170, 200, 0.9);
+      box-shadow: 0 0 32px rgba(255, 92, 145, 0.48);
+      transform: scale(1.02);
+    }
+
+    .selectable-text {
+      user-select: text;
+    }
+
+    /* Скрытие скроллбара внутри карточки на маленьких экранах */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 140, 180, 0.25);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Фоновое свечение и CRT-сетка -->
+  <div id="ambientHalo" class="ambient-halo"></div>
+  <div class="crt-overlay"></div>
+
+  <!-- Основной 3D ASCII холст -->
+  <canvas id="asciiCanvas"></canvas>
+
+  <!-- Вступительный терминальный экран (Boot Sequence) -->
+  <div id="bootOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-5 bg-[#06060a]/90 backdrop-blur-md transition-opacity duration-700">
+    <div class="terminal-card w-full max-w-lg rounded-2xl p-5 sm:p-7">
+      <!-- Шапка окна терминала -->
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-white/10 text-xs text-pink-200/60">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
+          <span class="ml-2 tracking-wider">bash — gift_terminal — 80×24</span>
+        </div>
+        <span>UTF-8</span>
+      </div>
+
+      <!-- Печатающаяся команда -->
+      <div class="space-y-2.5 text-xs sm:text-sm leading-relaxed">
+        <div class="text-emerald-300/90 flex flex-wrap items-center">
+          <span class="text-pink-400 mr-2">♥@birthday:~$</span>
+          <span id="bootCommand" class="text-slate-100"></span><span id="bootCursor" class="cursor-blink text-pink-400 ml-0.5"></span>
+        </div>
+        <div id="bootLogs" class="space-y-1 text-slate-400 text-xs pt-1 min-h-[3.6rem]"></div>
+      </div>
+
+      <!-- Кнопка запуска (включает Web Audio и запускает распускание букета) -->
+      <div class="mt-6 flex flex-col items-center gap-2.5">
+        <button id="launchBtn" class="btn-launch w-full sm:w-auto px-6 py-3 rounded-xl text-sm sm:text-base font-medium text-pink-100 tracking-wide flex items-center justify-center gap-2">
+          <span>[ Запустить букетность 🐇 ]</span>
+        </button>
+        <span class="text-[11px] text-slate-400/80 text-center">
+          со рофло звукам мол гугл выдал хз (можно выключить в углу)
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Верхняя панель: аккуратные плавающие кнопки управления -->
+  <div id="topControls" class="fixed top-3 right-3 sm:top-5 sm:right-5 z-20 hidden items-center gap-1.5 sm:gap-2">
+    <!-- Звук Вкл/Выкл -->
+    <button id="btnAudio" title="Музыкальная шкатулка Вкл/Выкл" class="btn-icon px-2.5 py-2 rounded-xl text-xs text-pink-100 flex items-center gap-1.5">
+      <span id="audioIcon">🔇</span>
+      <span id="audioLabel" class="hidden md:inline text-[11px] text-slate-300">Звук</span>
+    </button>
+
+    <!-- Дополнительные переключатели (можно скрыть одной кнопкой ✨) -->
+    <div id="extraControls" class="flex items-center gap-1.5 sm:gap-2">
+      <!-- Режим символов ASCII / Цветы / Брайль HD -->
+      <button id="btnCharset" title="Сменить стиль символов" class="btn-icon px-2.5 py-2 rounded-xl text-xs text-pink-100 flex items-center gap-1.5">
+        <span>⌨️</span>
+        <span id="charsetLabel" class="text-[11px] text-slate-200">ASCII</span>
+      </button>
+
+      <!-- Цветовая палитра букета -->
+      <button id="btnPalette" title="Сменить оттенки букета" class="btn-icon px-2.5 py-2 rounded-xl text-xs text-pink-100 flex items-center gap-1.5">
+        <span>🎨</span>
+        <span id="paletteLabel" class="hidden sm:inline text-[11px] text-slate-200">Роза</span>
+      </button>
+
+      <!-- Повторить анимацию распускания -->
+      <button id="btnReplay" title="Заново распустить букет" class="btn-icon px-2.5 py-2 rounded-xl text-xs text-pink-100">
+        <span>↻</span>
+      </button>
+    </div>
+
+    <!-- Скрыть/показать настройки, чтобы оставить идеально чистый экран -->
+    <button id="btnToggleUI" title="Скрыть/показать настройки" class="btn-icon px-2.5 py-2 rounded-xl text-xs text-pink-200/80">
+      <span>✨</span>
+    </button>
+  </div>
+
+  <!-- Ненавязчивая подсказка по вращению (исчезает после первого касания) -->
+  <div id="dragHint" class="pointer-events-none fixed top-4 left-4 sm:top-6 sm:left-6 z-20 opacity-0 transition-opacity duration-700">
+    <div class="px-3 py-1.5 rounded-full bg-black/45 border border-white/10 backdrop-blur-md text-[11px] sm:text-xs text-pink-100/75 flex items-center gap-2">
+      <span class="inline-block animate-pulse">✥</span>
+      <span>покрути поверти · зум пальцем поелозь сверзу справа можешь потыкать всякие штуки </span>
+    </div>
+  </div>
+
+  <!-- Карточка с поздравлением: снизу на телефоне, сбоку на широком мониторе -->
+  <aside id="greetingWrapper" class="pointer-events-none fixed z-20 inset-x-3 bottom-3 sm:inset-x-auto sm:left-6 sm:bottom-6 lg:top-1/2 lg:bottom-auto lg:-translate-y-1/2 lg:left-8 w-auto sm:w-[370px] lg:w-[390px] opacity-0 translate-y-4 transition-all duration-700">
+    <div class="terminal-card pointer-events-auto rounded-2xl p-4 sm:p-5 selectable-text">
+      <!-- Мини-заголовок терминала со сворачиванием на мобилке -->
+      <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10">
+        <div class="flex items-center gap-1.5 text-[11px] text-pink-300/80">
+          <span class="w-2 h-2 rounded-full bg-pink-400 animate-pulse"></span>
+          <span>bouquet_3d.py — output</span>
+        </div>
+        <button id="btnMinimizeCard" class="text-[11px] text-slate-400 hover:text-pink-200 px-1.5 py-0.5 rounded transition-colors">
+          [свернуть]
+        </button>
+      </div>
+
+      <!-- Содержимое открытки -->
+      <div id="cardBody" class="custom-scroll max-h-[30vh] sm:max-h-[48vh] overflow-y-auto pr-1">
+        <h1 id="greetingHeading" class="text-base sm:text-lg font-semibold text-pink-200 glow-text mb-2"></h1>
+        <div id="greetingLines" class="space-y-1.5 text-xs sm:text-[13px] leading-relaxed text-slate-200/95"></div>
+        <div id="greetingSignature" class="mt-3 pt-2.5 border-t border-white/10 text-xs sm:text-[13px] font-medium text-pink-300 opacity-0 transition-opacity duration-700"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    /* =========================================================================
+     * 🎁 НАСТРОЙКИ ПОДАРКА (МЕНЯЙ ТЕКСТ И ИМЯ ПРЯМО ЗДЕСЬ!)
+     * ========================================================================= */
+    const GIFT_CONFIG = {
+      // Команда, которая печатается при запуске
+      commandText: "python3 bouquet_3d.py --for-you --birthday --forever",
+
+      // Заголовок открытки (можешь вписать имя: "С Днём Рождения, Аня! ✨")
+      heading: "С днем спавна любимость 🐇",
+
+      // Строки поздравления — плавно печатаются одна за другой
+      messageLines: [
+        "Всесосторонней прикольности найсовости ",
+        "Твоя прекрасность безграничн пон,",
+        "Невоятн обожаю тебя хай лвл чудо.",
+        "Чтоб все найсова было масянь я будурядомм!"
+      ],
+
+      // Подпись внизу карточки
+      signature: "Цветочки типа пон",
+
+      // Стартовая палитра: "rose" (Алая роза) | "sakura" (Нежная сакура) | "lavender" (Лаванда) | "sunset" (Золотой закат)
+      defaultPalette: "rose",
+
+      // Показывать ли иконки смены стиля/палитры сразу (кнопка ✨ всегда позволяет их скрыть)
+      showControls: false 
+    };
+
+    /* =========================================================================
+     * ПАЛИТРЫ И НАБОРЫ СИМВОЛОВ РЕНДЕРА
+     * ========================================================================= */
+    const PALETTES = {
+      rose: {
+        name: "Роза",
+        halo: "rgba(255, 82, 134, 0.36)",
+        roseInner: [190, 18, 60],
+        roseOuter: [255, 118, 158],
+        tulipA: [255, 88, 128],
+        tulipB: [255, 165, 195],
+        daisyPetal: [255, 246, 250],
+        daisyCenter: [255, 206, 72],
+        gypso: [255, 232, 244],
+        leaf: [82, 168, 118],
+        stem: [54, 132, 82],
+        paperOuter: [216, 178, 138],
+        paperInner: [178, 138, 98],
+        ribbon: [232, 48, 96],
+        sparkle: [255, 175, 205]
+      },
+      sakura: {
+        name: "Сакура",
+        halo: "rgba(255, 145, 195, 0.34)",
+        roseInner: [236, 92, 148],
+        roseOuter: [255, 205, 228],
+        tulipA: [255, 148, 192],
+        tulipB: [255, 225, 238],
+        daisyPetal: [255, 250, 252],
+        daisyCenter: [255, 216, 108],
+        gypso: [250, 235, 255],
+        leaf: [108, 182, 146],
+        stem: [68, 140, 102],
+        paperOuter: [232, 212, 206],
+        paperInner: [192, 165, 158],
+        ribbon: [244, 102, 158],
+        sparkle: [255, 210, 232]
+      },
+      lavender: {
+        name: "Лаванда",
+        halo: "rgba(176, 108, 255, 0.36)",
+        roseInner: [132, 56, 216],
+        roseOuter: [216, 164, 255],
+        tulipA: [178, 106, 255],
+        tulipB: [235, 190, 255],
+        daisyPetal: [248, 244, 255],
+        daisyCenter: [255, 218, 98],
+        gypso: [228, 215, 255],
+        leaf: [92, 168, 148],
+        stem: [58, 128, 108],
+        paperOuter: [204, 192, 216],
+        paperInner: [154, 140, 172],
+        ribbon: [188, 78, 242],
+        sparkle: [222, 185, 255]
+      },
+      sunset: {
+        name: "Закат",
+        halo: "rgba(255, 138, 76, 0.34)",
+        roseInner: [228, 62, 74],
+        roseOuter: [255, 176, 108],
+        tulipA: [255, 118, 88],
+        tulipB: [255, 212, 128],
+        daisyPetal: [255, 250, 240],
+        daisyCenter: [255, 196, 56],
+        gypso: [255, 238, 210],
+        leaf: [104, 172, 108],
+        stem: [68, 134, 74],
+        paperOuter: [224, 186, 144],
+        paperInner: [182, 140, 98],
+        ribbon: [242, 84, 92],
+        sparkle: [255, 206, 142]
+      }
+    };
+
+    const CHARSETS = [
+      { id: "ascii",   label: "ASCII",  ramp: " .,:;+*?%S#@" },
+      { id: "floral",  label: "Цветы",  ramp: " ·˙+✦✾❁❀✿❀" },
+      { id: "braille", label: "Braille", ramp: " ⠁⠃⠇⠏⠟⠿⡿⣿" }
+    ];
+
+    const PALETTE_KEYS = Object.keys(PALETTES);
+
+    /* =========================================================================
+     * ГЕНЕРАТОР 3D-ГЕОМЕТРИИ БУКЕТА (ТОЧЕЧНО-ПОВЕРХНОСТНОЕ ОБЛАКО С НОРМАЛЯМИ)
+     * Система координат: Y направлена вверх, букет центрирован около (0, 0.1, 0)
+     * ========================================================================= */
+    const PART_ROSE_INNER = 1;
+    const PART_ROSE_OUTER = 2;
+    const PART_TULIP_A = 3;
+    const PART_TULIP_B = 4;
+    const PART_DAISY_PETAL = 5;
+    const PART_DAISY_CENTER = 6;
+    const PART_GYPSO = 7;
+    const PART_LEAF = 8;
+    const PART_STEM = 9;
+    const PART_PAPER_OUTER = 10;
+    const PART_PAPER_INNER = 11;
+    const PART_RIBBON = 12;
+
+    const points3D = [];
+
+    function normalize3(x, y, z) {
+      const len = Math.hypot(x, y, z) || 1;
+      return [x / len, y / len, z / len];
+    }
+
+    // Поворот локального вектора к направлению стебля/бутона (tx, ty, tz)
+    function orientVector(lx, ly, lz, tx, ty, tz) {
+      const [ux, uy, uz] = normalize3(tx, ty, tz);
+      // Строим ортонормированный базис, где локальная ось Y смотрит вдоль (ux, uy, uz)
+      let rx = 1, ry = 0, rz = 0;
+      if (Math.abs(ux) > 0.9) { rx = 0; ry = 0; rz = 1; }
+      // right = cross(up, helper)
+      let bx = uy * rz - uz * ry;
+      let by = uz * rx - ux * rz;
+      let bz = ux * ry - uy * rx;
+      [bx, by, bz] = normalize3(bx, by, bz);
+      // forward = cross(right, up)
+      const fx = by * uz - bz * uy;
+      const fy = bz * ux - bx * uz;
+      const fz = bx * uy - by * ux;
+
+      return [
+        lx * bx + ly * ux + lz * fx,
+        lx * by + ly * uy + lz * fy,
+        lx * bz + ly * uz + lz * fz
+      ];
+    }
+
+    function addPoint(x, y, z, nx, ny, nz, partA, partB, mix, bloomDelay, charHint = 0) {
+      const [nnx, nny, nnz] = normalize3(nx, ny, nz);
+      points3D.push({
+        x, y, z,
+        nx: nnx, ny: nny, nz: nnz,
+        partA, partB,
+        mix: Math.max(0, Math.min(1, mix)),
+        bloomDelay, // 0..1 порядок распускания
+        charHint
+      });
+    }
+
+    // 1. Спиральная многослойная 3D-роза
+    function buildRose(cx, cy, cz, dirX, dirY, dirZ, scale, delayBase) {
+      const rings = 5;
+      for (let r = 0; r < rings; r++) {
+        const layerT = r / (rings - 1); // 0 внутри -> 1 снаружи
+        const petalsInRing = 3 + r;
+        const radiusBase = (0.09 + layerT * 0.30) * scale;
+        const cupHeight = (0.34 - layerT * 0.06) * scale;
+        const twistOffset = r * 1.15;
+
+        const uSteps = 28 + r * 8;
+        const vSteps = 9;
+
+        for (let iu = 0; iu < uSteps; iu++) {
+          const theta = (iu / uSteps) * Math.PI * 2;
+          // Форма лепестков с волнистым краем
+          const petalWave = Math.pow(0.5 + 0.5 * Math.cos(petalsInRing * theta + twistOffset), 0.65);
+
+          for (let iv = 0; iv <= vSteps; iv++) {
+            const v = iv / vSteps; // 0 низ чашечки -> 1 верхний край лепестка
+            const flare = 0.25 + 0.85 * Math.pow(v, 0.85) + layerT * 0.28 * Math.pow(v, 2.2) * petalWave;
+            const rad = radiusBase * flare * (0.78 + 0.28 * petalWave);
+            const ly = v * cupHeight * (0.82 + 0.24 * petalWave) - 0.1 * scale;
+            // Лёгкий отгиб кончика лепестка наружу
+            const curl = layerT * 0.08 * scale * Math.max(0, v - 0.65) * petalWave;
+
+            const lx = Math.cos(theta) * (rad + curl);
+            const lz = Math.sin(theta) * (rad + curl);
+
+            const [wx, wy, wz] = orientVector(lx, ly, lz, dirX, dirY, dirZ);
+            const [wnx, wny, wnz] = orientVector(
+              Math.cos(theta) * 0.85,
+              0.38 + (1 - layerT) * 0.35,
+              Math.sin(theta) * 0.85,
+              dirX, dirY, dirZ
+            );
+
+            const colorMix = Math.min(1, layerT * 0.78 + v * 0.28);
+            addPoint(
+              cx + wx, cy + wy, cz + wz,
+              wnx, wny, wnz,
+              PART_ROSE_INNER, PART_ROSE_OUTER,
+              colorMix,
+              delayBase + layerT * 0.14
+            );
+          }
+        }
+      }
+    }
+
+    // 2. Бокаловидный 3D-тюльпан из 6 лепестков
+    function buildTulip(cx, cy, cz, dirX, dirY, dirZ, scale, delayBase) {
+      const petals = 6;
+      for (let p = 0; p < petals; p++) {
+        const baseAngle = (p / petals) * Math.PI * 2;
+        const innerRing = p % 2 === 0 ? 0.92 : 1.04;
+        const uSteps = 9;
+        const vSteps = 12;
+
+        for (let iu = 0; iu <= uSteps; iu++) {
+          const u = (iu / uSteps) - 0.5; // -0.5 .. 0.5 ширина лепестка
+          for (let iv = 0; iv <= vSteps; iv++) {
+            const v = iv / vSteps; // 0 основание -> 1 кончик
+            // Заострение лепестка кверху
+            const widthEnvelope = Math.sin(Math.pow(v, 0.75) * Math.PI) * 0.62;
+            const angle = baseAngle + u * widthEnvelope * 1.15;
+
+            // Профиль колокольчика тюльпана
+            const bell = Math.sin(v * Math.PI * 0.78) * 0.28 + Math.pow(v, 2.6) * 0.06;
+            const rad = bell * scale * innerRing;
+            const ly = (v * 0.46 - 0.08) * scale;
+
+            const lx = Math.cos(angle) * rad;
+            const lz = Math.sin(angle) * rad;
+
+            const [wx, wy, wz] = orientVector(lx, ly, lz, dirX, dirY, dirZ);
+            const [wnx, wny, wnz] = orientVector(
+              Math.cos(angle),
+              0.28,
+              Math.sin(angle),
+              dirX, dirY, dirZ
+            );
+
+            addPoint(
+              cx + wx, cy + wy, cz + wz,
+              wnx, wny, wnz,
+              PART_TULIP_A, PART_TULIP_B,
+              Math.min(1, v * 0.9 + (p % 2) * 0.15),
+              delayBase + v * 0.1
+            );
+          }
+        }
+      }
+    }
+
+    // 3. Ромашка / хризантема с золотистой сердцевинкой и белыми лучами
+    function buildDaisy(cx, cy, cz, dirX, dirY, dirZ, scale, delayBase) {
+      // Выпуклая жёлтая серединка
+      for (let r = 0; r <= 5; r++) {
+        const rt = r / 5;
+        const rad = rt * 0.13 * scale;
+        const steps = Math.max(6, Math.round(18 * rt));
+        for (let s = 0; s < steps; s++) {
+          const a = (s / steps) * Math.PI * 2;
+          const lx = Math.cos(a) * rad;
+          const lz = Math.sin(a) * rad;
+          const ly = Math.cos(rt * Math.PI * 0.5) * 0.065 * scale;
+          const [wx, wy, wz] = orientVector(lx, ly, lz, dirX, dirY, dirZ);
+          const [wnx, wny, wnz] = orientVector(lx * 2, 1, lz * 2, dirX, dirY, dirZ);
+          addPoint(cx + wx, cy + wy, cz + wz, wnx, wny, wnz, PART_DAISY_CENTER, PART_DAISY_CENTER, 0, delayBase);
+        }
+      }
+
+      // Лучи-лепестки
+      const rayCount = 13;
+      for (let p = 0; p < rayCount; p++) {
+        const baseA = (p / rayCount) * Math.PI * 2;
+        for (let iv = 0; iv <= 9; iv++) {
+          const v = iv / 9;
+          const rDist = (0.12 + v * 0.24) * scale;
+          const wEnv = Math.sin(v * Math.PI) * 0.048 * scale;
+          for (let iw = -1; iw <= 1; iw++) {
+            const perpA = baseA + Math.PI * 0.5;
+            const lx = Math.cos(baseA) * rDist + Math.cos(perpA) * iw * wEnv;
+            const lz = Math.sin(baseA) * rDist + Math.sin(perpA) * iw * wEnv;
+            const ly = (Math.sin(v * Math.PI) * 0.035 - v * 0.03) * scale;
+
+            const [wx, wy, wz] = orientVector(lx, ly, lz, dirX, dirY, dirZ);
+            const [wnx, wny, wnz] = orientVector(Math.cos(baseA) * 0.25, 0.95, Math.sin(baseA) * 0.25, dirX, dirY, dirZ);
+            addPoint(cx + wx, cy + wy, cz + wz, wnx, wny, wnz, PART_DAISY_PETAL, PART_DAISY_PETAL, v * 0.3, delayBase + 0.06 + v * 0.06);
+          }
+        }
+      }
+    }
+
+    // 4. Веточки гипсофилы (воздушные белые/сиреневые соцветия-облачка)
+    function buildGypsophilaCluster(cx, cy, cz, spread, count, delayBase) {
+      for (let i = 0; i < count; i++) {
+        // Псевдослучайное, но детерминированное распределение
+        const a1 = i * 2.39996;
+        const rad = spread * (0.35 + 0.65 * ((i * 7) % 11) / 11);
+        const bx = cx + Math.cos(a1) * rad;
+        const bz = cz + Math.sin(a1) * rad;
+        const by = cy + (((i * 5) % 9) / 9 - 0.4) * spread * 0.7;
+
+        // Маленький шарик бутона
+        const subOffsets = [
+          [0, 0, 0], [0.028, 0.015, 0], [-0.026, 0.012, 0.014],
+          [0.01, -0.022, -0.02], [0, 0.028, 0.02]
+        ];
+        for (const [ox, oy, oz] of subOffsets) {
+          addPoint(
+            bx + ox, by + oy, bz + oz,
+            ox + 0.01, oy + 0.8, oz + 0.01,
+            PART_GYPSO, PART_ROSE_OUTER, 0.22,
+            delayBase + 0.1
+          );
+        }
+      }
+    }
+
+    // 5. Листья эвкалипта по краям шапки букета
+    function buildEucalyptusSprig(baseX, baseY, baseZ, dirX, dirY, dirZ, length, delayBase) {
+      const steps = 18;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const sx = baseX + dirX * length * t;
+        const sy = baseY + dirY * length * t - t * t * 0.08;
+        const sz = baseZ + dirZ * length * t;
+        addPoint(sx, sy, sz, dirX, 0.6, dirZ, PART_STEM, PART_LEAF, 0.5, delayBase);
+
+        // Парные округлые листики вдоль веточки
+        if (i >= 4 && i % 4 === 0) {
+          for (const side of [-1, 1]) {
+            const leafSize = (1.15 - t * 0.45) * 0.12;
+            for (let u = 0; u <= 5; u++) {
+              const ut = u / 5;
+              for (let w = -2; w <= 2; w++) {
+                const wt = w / 2;
+                const wid = Math.sin(ut * Math.PI) * leafSize * 0.72;
+                const lx = side * (0.03 + ut * leafSize) + wt * 0.01;
+                const ly = ut * 0.04;
+                const lz = wt * wid;
+                const [wx, wy, wz] = orientVector(lx, ly, lz, dirX, dirY, dirZ);
+                addPoint(
+                  sx + wx, sy + wy, sz + wz,
+                  wx * 0.6, 0.85, wz * 0.6,
+                  PART_LEAF, PART_STEM, 0.25 * (1 - ut),
+                  delayBase + t * 0.08
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 6. Стебли от связки к каждому цветку + пучок кончиков снизу упаковки
+    function buildStemCurve(x0, y0, z0, x1, y1, z1, thicknessSteps = 2) {
+      const steps = 26;
+      // Точка перехвата лентой около (0, -0.58, 0)
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const inv = 1 - t;
+        // Квадратичная кривая Безье через узел связки
+        const mx = x1 * 0.25;
+        const my = -0.15;
+        const mz = z1 * 0.25;
+        const px = inv * inv * x0 + 2 * inv * t * mx + t * t * x1;
+        const py = inv * inv * y0 + 2 * inv * t * my + t * t * y1;
+        const pz = inv * inv * z0 + 2 * inv * t * mz + t * t * z1;
+
+        for (let r = 0; r < thicknessSteps; r++) {
+          const ang = r * Math.PI;
+          const off = 0.016;
+          addPoint(
+            px + Math.cos(ang) * off, py, pz + Math.sin(ang) * off,
+            Math.cos(ang), 0.2, Math.sin(ang),
+            PART_STEM, PART_LEAF, t * 0.35,
+            t * 0.25
+          );
+        }
+      }
+    }
+
+    // 7. Многослойная крафтовая обёртка (конус со складками и высоким фигурным воротником)
+    function buildKraftWrapper() {
+      // Основной конус бумаги от талии (-0.68) вверх до раскрытия (+0.52) и юбочка вниз (-1.18)
+      const layers = [
+        { radScale: 1.0,  lobeFreq: 5, lobeAmp: 0.11, phase: 0.2, heightBoost: 0.14 },
+        { radScale: 0.91, lobeFreq: 4, lobeAmp: 0.09, phase: 1.9, heightBoost: 0.08 }
+      ];
+
+      layers.forEach((layer, lIdx) => {
+        const uSteps = 96;
+        const vSteps = 34;
+
+        for (let iu = 0; iu < uSteps; iu++) {
+          const theta = (iu / uSteps) * Math.PI * 2;
+          // Фигурные уголки крафтовой бумаги сверху
+          const cornerWave = Math.sin(theta * layer.lobeFreq + layer.phase);
+          const foldCrease = Math.cos(theta * 9 + layer.phase) * 0.032;
+
+          for (let iv = 0; iv <= vSteps; iv++) {
+            const v = iv / vSteps; // 0 узкая талия -> 1 верхний край бумаги
+            const topY = 0.42 + Math.max(0, cornerWave) * layer.heightBoost;
+            const y = -0.68 + v * (topY - (-0.68));
+
+            // Раскрытие рупора кверху
+            const baseR = (0.19 + Math.pow(v, 1.18) * 0.86) * layer.radScale;
+            const r = baseR * (1 + v * layer.lobeAmp * cornerWave + foldCrease);
+
+            const x = Math.cos(theta) * r;
+            const z = Math.sin(theta) * r;
+
+            // Нормаль наружу с учётом складок бумаги
+            const nx = Math.cos(theta) + Math.sin(theta) * foldCrease * 3.5;
+            const nz = Math.sin(theta) - Math.cos(theta) * foldCrease * 3.5;
+            const ny = -0.32;
+
+            addPoint(
+              x, y, z,
+              nx, ny, nz,
+              PART_PAPER_INNER, PART_PAPER_OUTER,
+              0.35 + 0.65 * v * (lIdx === 0 ? 1 : 0.75),
+              0.12 + v * 0.25
+            );
+          }
+        }
+      });
+
+      // Нижняя расширяющаяся «юбочка» обёртки под лентой (-0.68 .. -1.16)
+      const uSkirt = 68;
+      const vSkirt = 16;
+      for (let iu = 0; iu < uSkirt; iu++) {
+        const theta = (iu / uSkirt) * Math.PI * 2;
+        const wave = Math.sin(theta * 6 + 0.7) * 0.05;
+        for (let iv = 0; iv <= vSkirt; iv++) {
+          const v = iv / vSkirt; // 0 у ленты -> 1 внизу
+          const y = -0.68 - v * 0.48;
+          const r = 0.18 + Math.pow(v, 1.1) * 0.22 + v * wave;
+          const x = Math.cos(theta) * r;
+          const z = Math.sin(theta) * r;
+          addPoint(
+            x, y, z,
+            Math.cos(theta), 0.18, Math.sin(theta),
+            PART_PAPER_INNER, PART_PAPER_OUTER,
+            0.4 + v * 0.5,
+            0.05 + v * 0.12
+          );
+        }
+      }
+
+      // Торчащие снизу зелёные кончики стеблей (-1.05 .. -1.36)
+      const stemTips = [
+        [0, 0], [0.07, 0.03], [-0.06, 0.04], [0.04, -0.07],
+        [-0.05, -0.05], [0.09, -0.02], [-0.08, 0.01]
+      ];
+      stemTips.forEach(([sx, sz], idx) => {
+        for (let i = 0; i <= 10; i++) {
+          const t = i / 10;
+          const y = -0.95 - t * (0.36 + (idx % 3) * 0.04);
+          const x = sx * (1 + t * 0.8);
+          const z = sz * (1 + t * 0.8);
+          addPoint(x, y, z, sx + 0.2, -0.1, sz + 0.2, PART_STEM, PART_LEAF, 0.25, 0.04);
+        }
+      });
+    }
+
+    // 8. Атласная лента с объёмным двойным бантом и летящими хвостиками спереди (+Z)
+    function buildRibbonBow() {
+      const waistY = -0.67;
+
+      // Поясок ленты вокруг талии обёртки
+      for (let iu = 0; iu < 64; iu++) {
+        const theta = (iu / 64) * Math.PI * 2;
+        for (let h = -2; h <= 2; h++) {
+          const y = waistY + h * 0.022;
+          const r = 0.205;
+          addPoint(
+            Math.cos(theta) * r, y, Math.sin(theta) * r,
+            Math.cos(theta), h * 0.15, Math.sin(theta),
+            PART_RIBBON, PART_ROSE_OUTER, 0.15,
+            0.22
+          );
+        }
+      }
+
+      // Центральный узелок банта спереди
+      for (let a = 0; a < 18; a++) {
+        const phi = (a / 18) * Math.PI * 2;
+        for (let b = 0; b <= 6; b++) {
+          const th = (b / 6) * Math.PI;
+          const rad = 0.065;
+          const x = Math.sin(th) * Math.cos(phi) * rad;
+          const y = waistY + Math.cos(th) * rad * 0.85;
+          const z = 0.22 + Math.sin(th) * Math.sin(phi) * rad * 0.7;
+          addPoint(x, y, z, x, y - waistY, z - 0.18, PART_RIBBON, PART_ROSE_OUTER, 0.25, 0.28);
+        }
+      }
+
+      // Две пышные петельки банта (левая и правая)
+      for (const side of [-1, 1]) {
+        for (let i = 0; i <= 36; i++) {
+          const t = (i / 36) * Math.PI; // 0 -> PI петля
+          const reach = Math.sin(t);
+          const x = side * reach * 0.30;
+          const y = waistY + Math.sin(t * 2) * 0.11 + reach * 0.05;
+          const z = 0.22 + reach * 0.11;
+
+          for (let w = -2; w <= 2; w++) {
+            const wy = y + w * 0.018 * (0.4 + reach * 0.8);
+            const wz = z + Math.abs(w) * 0.006;
+            addPoint(
+              x, wy, wz,
+              side * 0.35, w * 0.25 + 0.2, 0.9,
+              PART_RIBBON, PART_ROSE_OUTER, reach * 0.35,
+              0.30
+            );
+          }
+        }
+
+        // Развевающиеся хвостики ленты вниз
+        for (let i = 0; i <= 28; i++) {
+          const t = i / 28;
+          const x = side * (0.04 + t * 0.22 + Math.sin(t * 4.5) * 0.03);
+          const y = waistY - 0.03 - t * 0.56;
+          const z = 0.23 + Math.sin(t * Math.PI * 1.4) * 0.08;
+
+          for (let w = -1; w <= 1; w++) {
+            addPoint(
+              x + w * 0.018, y, z,
+              side * 0.25, 0.15, 0.95,
+              PART_RIBBON, PART_ROSE_OUTER, 0.2 + t * 0.3,
+              0.32 + t * 0.08
+            );
+          }
+        }
+      }
+    }
+
+    // Полная сборка пышного купола букета
+    function assembleBouquetGeometry() {
+      points3D.length = 0;
+
+      // Обёртка и бант
+      buildKraftWrapper();
+      buildRibbonBow();
+
+      // Раскладка бутонов в красивую объёмную шапку:
+      // 4 пышные розы
+      const roses = [
+        { pos: [0.00,  0.76,  0.04], dir: [0.00, 1.00,  0.12], scale: 1.08, delay: 0.36 },
+        { pos: [-0.36, 0.56,  0.24], dir: [-0.38, 0.92, 0.30], scale: 0.95, delay: 0.42 },
+        { pos: [0.37,  0.54,  0.20], dir: [0.40, 0.92,  0.26], scale: 0.94, delay: 0.45 },
+        { pos: [-0.04, 0.62, -0.34], dir: [-0.06, 0.90, -0.42], scale: 0.96, delay: 0.48 }
+      ];
+
+      roses.forEach(r => {
+        buildStemCurve(0, -0.68, 0, r.pos[0], r.pos[1] - 0.08, r.pos[2]);
+        buildRose(r.pos[0], r.pos[1], r.pos[2], r.dir[0], r.dir[1], r.dir[2], r.scale, r.delay);
+      });
+
+      // 4 нежных тюльпана с лёгким наклоном наружу
+      const tulips = [
+        { pos: [0.04,  0.48,  0.44], dir: [0.06,  0.84,  0.54], scale: 0.96, delay: 0.50 },
+        { pos: [-0.50, 0.44, -0.06], dir: [-0.56, 0.82, -0.08], scale: 0.94, delay: 0.53 },
+        { pos: [0.48,  0.46, -0.14], dir: [0.54,  0.82, -0.20], scale: 0.94, delay: 0.56 },
+        { pos: [0.24,  0.70, -0.20], dir: [0.26,  0.94, -0.24], scale: 0.90, delay: 0.58 }
+      ];
+
+      tulips.forEach(t => {
+        buildStemCurve(0, -0.68, 0, t.pos[0], t.pos[1] - 0.06, t.pos[2]);
+        buildTulip(t.pos[0], t.pos[1], t.pos[2], t.dir[0], t.dir[1], t.dir[2], t.scale, t.delay);
+      });
+
+      // 3 ромашки для живого контраста
+      const daisies = [
+        { pos: [-0.24, 0.68,  0.34], dir: [-0.28, 0.88,  0.42], scale: 0.92, delay: 0.60 },
+        { pos: [0.30,  0.60,  0.38], dir: [0.34,  0.84,  0.46], scale: 0.88, delay: 0.63 },
+        { pos: [-0.32, 0.60, -0.28], dir: [-0.36, 0.86, -0.36], scale: 0.90, delay: 0.65 }
+      ];
+
+      daisies.forEach(d => {
+        buildStemCurve(0, -0.68, 0, d.pos[0], d.pos[1] - 0.03, d.pos[2], 1);
+        buildDaisy(d.pos[0], d.pos[1], d.pos[2], d.dir[0], d.dir[1], d.dir[2], d.scale, d.delay);
+      });
+
+      // Воздушные веточки гипсофилы между крупными бутонами
+      buildGypsophilaCluster(-0.46, 0.62,  0.22, 0.16, 7, 0.68);
+      buildGypsophilaCluster( 0.48, 0.60,  0.14, 0.16, 7, 0.70);
+      buildGypsophilaCluster( 0.12, 0.76,  0.30, 0.14, 6, 0.72);
+      buildGypsophilaCluster(-0.18, 0.74, -0.18, 0.15, 6, 0.74);
+      buildGypsophilaCluster( 0.24, 0.54, -0.38, 0.16, 7, 0.75);
+
+      // Веточки эвкалипта по контуру букета
+      const sprigs = [
+        [0.0, 0.05, 0.0,  -0.68, 0.72,  0.22, 0.82],
+        [0.0, 0.05, 0.0,   0.68, 0.70,  0.18, 0.82],
+        [0.0, 0.05, 0.0,  -0.48, 0.74, -0.50, 0.80],
+        [0.0, 0.05, 0.0,   0.46, 0.74, -0.48, 0.80],
+        [0.0, 0.05, 0.0,   0.04, 0.68,  0.68, 0.76],
+        [0.0, 0.08, 0.0,  -0.25, 0.92,  0.02, 0.85]
+      ];
+      sprigs.forEach(([bx, by, bz, dx, dy, dz, len], idx) => {
+        const [ndx, ndy, ndz] = normalize3(dx, dy, dz);
+        buildEucalyptusSprig(bx, by, bz, ndx, ndy, ndz, len, 0.34 + idx * 0.04);
+      });
+    }
+
+    /* =========================================================================
+     * ЛЕТАЮЩИЕ 3D-ЧАСТИЦЫ ВОКРУГ БУКЕТА (ЛЕПЕСТКИ, ИСКРЫ, СЕРДЕЧКИ)
+     * ========================================================================= */
+    const floatingParticles = [];
+    const PARTICLE_GLYPHS = ["♡", "✧", "·", "*", "✿", "·", "♡", "✦"];
+
+    function initParticles() {
+      floatingParticles.length = 0;
+      for (let i = 0; i < 42; i++) {
+        floatingParticles.push({
+          angle: Math.random() * Math.PI * 2,
+          radius: 0.85 + Math.random() * 0.85,
+          y: -1.2 + Math.random() * 2.5,
+          speedY: 0.08 + Math.random() * 0.16,
+          speedAng: (Math.random() * 0.35 + 0.12) * (Math.random() < 0.5 ? -1 : 1),
+          wobble: Math.random() * Math.PI * 2,
+          glyph: PARTICLE_GLYPHS[i % PARTICLE_GLYPHS.length],
+          isHeart: PARTICLE_GLYPHS[i % PARTICLE_GLYPHS.length] === "♡"
+        });
+      }
+    }
+
+    /* =========================================================================
+     * НЕЖНАЯ МУЗЫКАЛЬНАЯ ШКАТУЛКА НА WEB AUDIO API (БЕЗ ВНЕШНИХ ФАЙЛОВ)
+     * ========================================================================= */
+    const MusicBox = {
+      ctx: null,
+      isPlaying: false,
+      timerId: null,
+      step: 0,
+      // Мечтательная романтическая последовательность нот (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+      melody: [
+        [659.25, 349.23], [783.99, null], [1046.50, null], [880.00, null],
+        [783.99, 329.63], [659.25, null], [587.33, null],  [659.25, null],
+        [587.33, 293.66], [659.25, null], [880.00, null],  [783.99, null],
+        [659.25, 261.63], [523.25, null], [587.33, null],  [659.25, null]
+      ],
+
+      init() {
+        if (!this.ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            this.ctx = new AudioContextClass();
+          }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      },
+
+      playChime(freq, duration = 1.9, volume = 0.055, type = "sine") {
+        if (!this.ctx || !freq) return;
+        const now = this.ctx.currentTime;
+
+        const osc = this.ctx.createOscillator();
+        const overtone = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const overGain = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        // Лёгкий колокольчиковый обертон на октаву выше
+        overtone.type = "triangle";
+        overtone.frequency.setValueAtTime(freq * 2, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        overGain.gain.setValueAtTime(0.0001, now);
+        overGain.gain.linearRampToValueAtTime(volume * 0.22, now + 0.015);
+        overGain.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.55);
+
+        osc.connect(gain);
+        overtone.connect(overGain);
+        gain.connect(this.ctx.destination);
+        overGain.connect(this.ctx.destination);
+
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + duration + 0.05);
+        overtone.stop(now + duration + 0.05);
+      },
+
+      start() {
+        this.init();
+        if (!this.ctx || this.isPlaying) return;
+        this.isPlaying = true;
+        updateAudioButtonUI();
+
+        const tick = () => {
+          if (!this.isPlaying) return;
+          const [lead, bass] = this.melody[this.step % this.melody.length];
+          if (lead) this.playChime(lead, 2.1, 0.05, "sine");
+          if (bass) this.playChime(bass, 3.2, 0.035, "triangle");
+          this.step++;
+          this.timerId = setTimeout(tick, 430);
+        };
+        tick();
+      },
+
+      stop() {
+        this.isPlaying = false;
+        if (this.timerId) {
+          clearTimeout(this.timerId);
+          this.timerId = null;
+        }
+        updateAudioButtonUI();
+      },
+
+      toggle() {
+        if (this.isPlaying) this.stop();
+        else this.start();
+      }
+    };
+
+    /* =========================================================================
+     * РЕНДЕР 3D ASCII-БУКЕТА С Z-БУФЕРОМ И TRUECOLOR НА CANVAS (60 FPS)
+     * ========================================================================= */
+    const canvas = document.getElementById("asciiCanvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+
+    let gridCols = 80;
+    let gridRows = 45;
+    let cellW = 10;
+    let cellH = 18;
+    let fontPx = 14;
+    let dpr = 1;
+
+    // Типизированные буферы сетки символов для максимальной скорости без лишнего GC
+    let zBuffer = new Float32Array(1);
+    let rBuffer = new Uint8Array(1);
+    let gBuffer = new Uint8Array(1);
+    let bBuffer = new Uint8Array(1);
+    let lumBuffer = new Float32Array(1);
+    let glyphOverride = new Array(1);
+
+    // Состояние камеры, анимации и интерактивности
+    const state = {
+      launched: false,
+      bloomStartTime: 0,
+      bloomDuration: 2300, // мс плавного распускания букета
+      yaw: 0.35,
+      pitch: 0.14,
+      velYaw: 0,
+      velPitch: 0,
+      zoom: 1.0,
+      isDragging: false,
+      lastPointerX: 0,
+      lastPointerY: 0,
+      pinchStartDist: 0,
+      pinchStartZoom: 1,
+      interacted: false,
+      paletteIndex: Math.max(0, PALETTE_KEYS.indexOf(GIFT_CONFIG.defaultPalette)),
+      charsetIndex: 0,
+      cardMinimized: false
+    };
+
+    function resizeGrid() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      canvas.width = Math.floor(vw * dpr);
+      canvas.height = Math.floor(vh * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Подбираем размер шрифта так, чтобы букет был чётким и на телефоне, и на десктопе
+      fontPx = vw < 480 ? 9.5 : vw < 900 ? 11 : 12.5;
+      ctx.font = `600 ${fontPx}px "JetBrains Mono", monospace`;
+
+      const measured = ctx.measureText("M").width;
+      cellW = Math.max(5.2, measured * 1.02);
+      cellH = fontPx * 1.18;
+
+      gridCols = Math.max(36, Math.floor(vw / cellW));
+      gridRows = Math.max(28, Math.floor(vh / cellH));
+
+      const totalCells = gridCols * gridRows;
+      zBuffer = new Float32Array(totalCells);
+      rBuffer = new Uint8Array(totalCells);
+      gBuffer = new Uint8Array(totalCells);
+      bBuffer = new Uint8Array(totalCells);
+      lumBuffer = new Float32Array(totalCells);
+      glyphOverride = new Array(totalCells);
+    }
+
+    function resolvePartColor(partId, pal) {
+      switch (partId) {
+        case PART_ROSE_INNER:   return pal.roseInner;
+        case PART_ROSE_OUTER:   return pal.roseOuter;
+        case PART_TULIP_A:      return pal.tulipA;
+        case PART_TULIP_B:      return pal.tulipB;
+        case PART_DAISY_PETAL:  return pal.daisyPetal;
+        case PART_DAISY_CENTER: return pal.daisyCenter;
+        case PART_GYPSO:        return pal.gypso;
+        case PART_LEAF:         return pal.leaf;
+        case PART_STEM:         return pal.stem;
+        case PART_PAPER_OUTER:  return pal.paperOuter;
+        case PART_PAPER_INNER:  return pal.paperInner;
+        case PART_RIBBON:       return pal.ribbon;
+        default:                return pal.roseOuter;
+      }
+    }
+
+    function easeOutBack(x) {
+      const c1 = 1.45;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    // Направление света (тёплый верхне-фронтальный источник + мягкий контровой свет)
+    const LIGHT_DIR = normalize3(0.42, 0.72, 0.68);
+
+    let lastFrameTime = performance.now();
+
+    function renderFrame(now) {
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      // Заливаем глубокий фон терминала
+      ctx.fillStyle = "#06060a";
+      ctx.fillRect(0, 0, vw, vh);
+
+      // Если букет ещё на экране приветствия — рисуем мягкие парящие фоновые искры
+      const bloomElapsed = state.launched ? (now - state.bloomStartTime) : 0;
+      const globalBloom = state.launched ? Math.min(1, bloomElapsed / state.bloomDuration) : 0.18;
+
+      // Физика вращения и плавной инерции
+      if (!state.isDragging) {
+        if (Math.abs(state.velYaw) > 0.0002 || Math.abs(state.velPitch) > 0.0002) {
+          state.yaw += state.velYaw;
+          state.pitch = Math.max(-0.68, Math.min(0.82, state.pitch + state.velPitch));
+          state.velYaw *= 0.93;
+          state.velPitch *= 0.93;
+        } else if (state.launched) {
+          // Медленное благородное автовращение букета
+          state.yaw += dt * 0.42;
+        } else {
+          state.yaw += dt * 0.2;
+        }
+      }
+
+      // Очистка Z-буфера
+      zBuffer.fill(-1e9);
+      glyphOverride.fill(null);
+
+      const cosY = Math.cos(state.yaw);
+      const sinY = Math.sin(state.yaw);
+      const cosP = Math.cos(state.pitch);
+      const sinP = Math.sin(state.pitch);
+
+      const palKey = PALETTE_KEYS[state.paletteIndex];
+      const pal = PALETTES[palKey];
+      const ramp = CHARSETS[state.charsetIndex].ramp;
+      const rampMax = ramp.length - 1;
+
+      // Смещаем центр проекции букета:
+      // На мобильном чуть выше центра (чтобы снизу поместилась открытка), на широком десктопе — чуть правее центра
+      const isDesktopSide = vw >= 1024;
+      const isMobile = vw < 640;
+      const centerCol = gridCols * (isDesktopSide ? 0.60 : 0.50);
+      const centerRow = gridRows * (isMobile && !state.cardMinimized ? 0.39 : 0.49);
+
+      // Масштаб проекции, чтобы букет никогда не обрезался на узком портретном экране
+      const usableWidthPx = isDesktopSide ? vw * 0.58 : vw * 0.92;
+      const usableHeightPx = isMobile && !state.cardMinimized ? vh * 0.62 : vh * 0.84;
+      const fitScalePx = Math.min(usableWidthPx, usableHeightPx) * 0.98 * state.zoom;
+      const camDist = 3.65;
+
+      // 1. Проекция всех 3D-точек букета с Z-буфером и освещением
+      const len = points3D.length;
+      for (let i = 0; i < len; i++) {
+        const p = points3D[i];
+
+        // Локальный прогресс распускания конкретного элемента
+        const localProgress = Math.max(0, Math.min(1, (globalBloom - p.bloomDelay * 0.55) / 0.45));
+        if (localProgress <= 0.01) continue;
+
+        const grow = easeOutBack(localProgress);
+
+        // При росте букет поднимается из связки и раскрывается вширь
+        const px = p.x * (0.25 + 0.75 * grow);
+        const py = -0.65 + (p.y + 0.65) * grow;
+        const pz = p.z * (0.25 + 0.75 * grow);
+
+        // Вращение вокруг оси Y (yaw), затем вокруг X (pitch)
+        const rx = px * cosY + pz * sinY;
+        const rz1 = -px * sinY + pz * cosY;
+        const ry = py * cosP - rz1 * sinP;
+        const rz = py * sinP + rz1 * cosP;
+
+        const depth = camDist - rz;
+        if (depth <= 0.4) continue;
+
+        const invZ = 1 / depth;
+        const screenX = centerCol + (rx * invZ * fitScalePx) / cellW;
+        const screenY = centerRow - (ry * invZ * fitScalePx) / cellH;
+
+        const col = screenX | 0;
+        const row = screenY | 0;
+        if (col < 0 || col >= gridCols || row < 0 || row >= gridRows) continue;
+
+        const idx = row * gridCols + col;
+        if (rz > zBuffer[idx]) {
+          zBuffer[idx] = rz;
+
+          // Поворот нормали для честного светотеневого объёма
+          const nrx = p.nx * cosY + p.nz * sinY;
+          const nrz1 = -p.nx * sinY + p.nz * cosY;
+          const nry = p.ny * cosP - nrz1 * sinP;
+          const nrz = p.ny * sinP + nrz1 * cosP;
+
+          const diffuse = Math.max(0, nrx * LIGHT_DIR[0] + nry * LIGHT_DIR[1] + nrz * LIGHT_DIR[2]);
+          const rim = Math.pow(Math.max(0, 1 - Math.abs(nrz)), 2.2) * 0.28;
+          const light = Math.min(1.18, 0.34 + diffuse * 0.68 + rim);
+
+          const cA = resolvePartColor(p.partA, pal);
+          const cB = resolvePartColor(p.partB, pal);
+          const m = p.mix;
+
+          const cr = (cA[0] + (cB[0] - cA[0]) * m) * light;
+          const cg = (cA[1] + (cB[1] - cA[1]) * m) * light;
+          const cb = (cA[2] + (cB[2] - cA[2]) * m) * light;
+
+          rBuffer[idx] = cr > 255 ? 255 : cr;
+          gBuffer[idx] = cg > 255 ? 255 : cg;
+          bBuffer[idx] = cb > 255 ? 255 : cb;
+          lumBuffer[idx] = Math.min(1, 0.22 + diffuse * 0.65 + rim * 0.45);
+        }
+      }
+
+      // 2. Парящие 3D-частицы вокруг букета (сердечки, лепестки, искры)
+      for (let i = 0; i < floatingParticles.length; i++) {
+        const fp = floatingParticles[i];
+        fp.y += fp.speedY * dt;
+        fp.angle += fp.speedAng * dt;
+        if (fp.y > 1.45) fp.y = -1.25;
+
+        const sway = Math.sin(now * 0.0015 + fp.wobble) * 0.12;
+        const px = Math.cos(fp.angle) * (fp.radius + sway);
+        const pz = Math.sin(fp.angle) * (fp.radius + sway);
+        const py = fp.y;
+
+        const rx = px * cosY + pz * sinY;
+        const rz1 = -px * sinY + pz * cosY;
+        const ry = py * cosP - rz1 * sinP;
+        const rz = py * sinP + rz1 * cosP;
+
+        const depth = camDist - rz;
+        if (depth <= 0.4) continue;
+        const invZ = 1 / depth;
+
+        const col = (centerCol + (rx * invZ * fitScalePx) / cellW) | 0;
+        const row = (centerRow - (ry * invZ * fitScalePx) / cellH) | 0;
+        if (col < 0 || col >= gridCols || row < 0 || row >= gridRows) continue;
+
+        const idx = row * gridCols + col;
+        if (rz > zBuffer[idx]) {
+          zBuffer[idx] = rz;
+          const twinkle = 0.55 + 0.45 * Math.sin(now * 0.004 + fp.wobble * 3);
+          const baseCol = fp.isHeart ? pal.ribbon : pal.sparkle;
+          rBuffer[idx] = Math.min(255, baseCol[0] * twinkle + 35);
+          gBuffer[idx] = Math.min(255, baseCol[1] * twinkle + 35);
+          bBuffer[idx] = Math.min(255, baseCol[2] * twinkle + 35);
+          lumBuffer[idx] = twinkle;
+          glyphOverride[idx] = fp.glyph;
+        }
+      }
+
+      // 3. Отрисовка заполненных ячеек на Canvas
+      ctx.font = `600 ${fontPx}px "JetBrains Mono", monospace`;
+      ctx.textBaseline = "top";
+
+      const total = gridCols * gridRows;
+      for (let idx = 0; idx < total; idx++) {
+        if (zBuffer[idx] < -1e8) continue;
+
+        const col = idx % gridCols;
+        const row = (idx / gridCols) | 0;
+
+        const ch = glyphOverride[idx] || ramp[Math.max(1, Math.min(rampMax, Math.round(lumBuffer[idx] * rampMax)))];
+        ctx.fillStyle = `rgb(${rBuffer[idx]},${gBuffer[idx]},${bBuffer[idx]})`;
+        ctx.fillText(ch, col * cellW, row * cellH);
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+
+    /* =========================================================================
+     * УПРАВЛЕНИЕ МЫШКОЙ И ПАЛЬЦАМИ (ВРАЩЕНИЕ 360° + ИНЕРЦИЯ + ЗУМ)
+     * ========================================================================= */
+    function markInteracted() {
+      if (!state.interacted && state.launched) {
+        state.interacted = true;
+        const hint = document.getElementById("dragHint");
+        hint.style.opacity = "0";
+      }
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      state.isDragging = true;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+      state.velYaw = 0;
+      state.velPitch = 0;
+      markInteracted();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!state.isDragging) return;
+      const dx = e.clientX - state.lastPointerX;
+      const dy = e.clientY - state.lastPointerY;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+
+      state.velYaw = dx * 0.0075;
+      state.velPitch = dy * 0.0065;
+      state.yaw += state.velYaw;
+      state.pitch = Math.max(-0.68, Math.min(0.82, state.pitch + state.velPitch));
+    });
+
+    window.addEventListener("mouseup", () => {
+      state.isDragging = false;
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      markInteracted();
+      const factor = e.deltaY > 0 ? 0.93 : 1.07;
+      state.zoom = Math.max(0.68, Math.min(1.65, state.zoom * factor));
+    }, { passive: false });
+
+    // Сенсорное управление (1 палец — вращение, 2 пальца — pinch zoom)
+    canvas.addEventListener("touchstart", (e) => {
+      markInteracted();
+      if (e.touches.length === 1) {
+        state.isDragging = true;
+        state.lastPointerX = e.touches[0].clientX;
+        state.lastPointerY = e.touches[0].clientY;
+        state.velYaw = 0;
+        state.velPitch = 0;
+      } else if (e.touches.length === 2) {
+        state.isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        state.pinchStartDist = Math.hypot(dx, dy);
+        state.pinchStartZoom = state.zoom;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && state.isDragging) {
+        const dx = e.touches[0].clientX - state.lastPointerX;
+        const dy = e.touches[0].clientY - state.lastPointerY;
+        state.lastPointerX = e.touches[0].clientX;
+        state.lastPointerY = e.touches[0].clientY;
+
+        state.velYaw = dx * 0.0085;
+        state.velPitch = dy * 0.007;
+        state.yaw += state.velYaw;
+        state.pitch = Math.max(-0.68, Math.min(0.82, state.pitch + state.velPitch));
+      } else if (e.touches.length === 2 && state.pinchStartDist > 0) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        state.zoom = Math.max(0.68, Math.min(1.65, state.pinchStartZoom * (dist / state.pinchStartDist)));
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", () => {
+      state.isDragging = false;
+    });
+
+    /* =========================================================================
+     * АНИМАЦИЯ ЗАГРУЗКИ ТЕРМИНАЛА И ПЕЧАТНОЙ МАШИНКИ ОТКРЫТКИ
+     * ========================================================================= */
+    let greetingTimers = [];
+
+    function clearGreetingTimers() {
+      greetingTimers.forEach(id => clearTimeout(id));
+      greetingTimers = [];
+    }
+
+    function runBootSequence() {
+      const cmdEl = document.getElementById("bootCommand");
+      const logsEl = document.getElementById("bootLogs");
+      const text = GIFT_CONFIG.commandText;
+      let i = 0;
+
+      const stepType = () => {
+        if (i <= text.length) {
+          cmdEl.textContent = text.slice(0, i);
+          i++;
+          setTimeout(stepType, 28);
+        } else {
+          const logMessages = [
+            "→ инициализация 3D-лепестков и Z-буфера... [OK]",
+            "→ конектим пиксельную бумагу атласной лентой... [OK]",
+            "→ букет готов заспавнится фор ю пон"
+          ];
+          logMessages.forEach((line, idx) => {
+            setTimeout(() => {
+              const row = document.createElement("div");
+              row.textContent = line;
+              if (idx === logMessages.length - 1) row.className = "text-pink-300/90";
+              logsEl.appendChild(row);
+            }, 180 + idx * 260);
+          });
+        }
+      };
+      stepType();
+    }
+
+    function startGreetingTypewriter() {
+      clearGreetingTimers();
+      const wrapper = document.getElementById("greetingWrapper");
+      const headingEl = document.getElementById("greetingHeading");
+      const linesContainer = document.getElementById("greetingLines");
+      const signatureEl = document.getElementById("greetingSignature");
+
+      headingEl.textContent = GIFT_CONFIG.heading;
+      linesContainer.innerHTML = "";
+      signatureEl.textContent = GIFT_CONFIG.signature;
+      signatureEl.style.opacity = "0";
+
+      wrapper.classList.remove("opacity-0", "translate-y-4");
+
+      let totalDelay = 300;
+      GIFT_CONFIG.messageLines.forEach((lineText, lineIdx) => {
+        const p = document.createElement("p");
+        linesContainer.appendChild(p);
+
+        for (let c = 1; c <= lineText.length; c++) {
+          const delay = totalDelay + c * 22;
+          const timerId = setTimeout(() => {
+            const isTyping = c < lineText.length;
+            p.innerHTML = lineText.slice(0, c) + (isTyping ? '<span class="cursor-blink text-pink-300 ml-0.5"></span>' : "");
+          }, delay);
+          greetingTimers.push(timerId);
+        }
+        totalDelay += lineText.length * 22 + 260;
+      });
+
+      const sigTimer = setTimeout(() => {
+        signatureEl.style.opacity = "1";
+      }, totalDelay + 150);
+      greetingTimers.push(sigTimer);
+    }
+
+    function applyPaletteUI() {
+      const pal = PALETTES[PALETTE_KEYS[state.paletteIndex]];
+      document.documentElement.style.setProperty("--accent-glow", pal.halo);
+      document.getElementById("paletteLabel").textContent = pal.name;
+    }
+
+    function updateAudioButtonUI() {
+      const icon = document.getElementById("audioIcon");
+      const label = document.getElementById("audioLabel");
+      if (MusicBox.isPlaying) {
+        icon.textContent = "🎵";
+        label.textContent = "Звук Вкл";
+      } else {
+        icon.textContent = "🔇";
+        label.textContent = "Звук";
+      }
+    }
+
+    function launchExperience(withAudio = true) {
+      if (state.launched) return;
+      state.launched = true;
+      state.bloomStartTime = performance.now();
+
+      if (withAudio) {
+        MusicBox.start();
+      }
+
+      // Скрываем стартовый оверлей
+      const boot = document.getElementById("bootOverlay");
+      boot.style.opacity = "0";
+      boot.style.pointerEvents = "none";
+      setTimeout(() => boot.remove(), 750);
+
+      // Показываем аккуратные кнопки и подсказку
+      const topControls = document.getElementById("topControls");
+      topControls.classList.remove("hidden");
+      topControls.classList.add("flex");
+
+      if (!GIFT_CONFIG.showControls) {
+        document.getElementById("extraControls").classList.add("hidden");
+      }
+
+      const hint = document.getElementById("dragHint");
+      setTimeout(() => {
+        if (!state.interacted) hint.style.opacity = "1";
+      }, 900);
+
+      // После распускания бутонов плавно выводим открытку с текстом
+      setTimeout(startGreetingTypewriter, 1550);
+    }
+
+    /* =========================================================================
+     * ПРИВЯЗКА КНОПОК ИНТЕРФЕЙСА
+     * ========================================================================= */
+    document.getElementById("launchBtn").addEventListener("click", () => {
+      launchExperience(true);
+    });
+
+    document.getElementById("btnAudio").addEventListener("click", () => {
+      MusicBox.toggle();
+    });
+
+    document.getElementById("btnCharset").addEventListener("click", () => {
+      state.charsetIndex = (state.charsetIndex + 1) % CHARSETS.length;
+      document.getElementById("charsetLabel").textContent = CHARSETS[state.charsetIndex].label;
+    });
+
+    document.getElementById("btnPalette").addEventListener("click", () => {
+      state.paletteIndex = (state.paletteIndex + 1) % PALETTE_KEYS.length;
+      applyPaletteUI();
+    });
+
+    document.getElementById("btnReplay").addEventListener("click", () => {
+      state.bloomStartTime = performance.now();
+      state.yaw = 0.35;
+      state.pitch = 0.14;
+      startGreetingTypewriter();
+    });
+
+    document.getElementById("btnToggleUI").addEventListener("click", () => {
+      const extra = document.getElementById("extraControls");
+      extra.classList.toggle("hidden");
+    });
+
+    document.getElementById("btnMinimizeCard").addEventListener("click", (e) => {
+      const body = document.getElementById("cardBody");
+      state.cardMinimized = !state.cardMinimized;
+      if (state.cardMinimized) {
+        body.classList.add("hidden");
+        e.currentTarget.textContent = "[развернуть]";
+      } else {
+        body.classList.remove("hidden");
+        e.currentTarget.textContent = "[свернуть]";
+      }
+    });
+
+    window.addEventListener("resize", resizeGrid);
+
+    /* =========================================================================
+     * ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+     * ========================================================================= */
+    window.onload = function () {
+      applyPaletteUI();
+      assembleBouquetGeometry();
+      initParticles();
+      resizeGrid();
+      runBootSequence();
+      requestAnimationFrame(renderFrame);
+    };
+  </script>
+</body>
+</html>
